@@ -87,3 +87,16 @@ func TestValidateBackendURL(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateMaxUploadMB(t *testing.T) {
+	for _, mb := range []int{1, 25, 100, 10240} {
+		if err := ValidateMaxUploadMB(mb); err != nil {
+			t.Errorf("ValidateMaxUploadMB(%d) = %v, want nil", mb, err)
+		}
+	}
+	for _, mb := range []int{0, -1, 10241} {
+		if err := ValidateMaxUploadMB(mb); err == nil {
+			t.Errorf("ValidateMaxUploadMB(%d) = nil, want error", mb)
+		}
+	}
+}

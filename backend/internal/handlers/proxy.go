@@ -133,6 +133,15 @@ func CreateProxy(c *gin.Context) {
 		}
 	}
 
+	maxUploadMB := models.DefaultMaxUploadMB
+	if req.MaxUploadMB != nil {
+		maxUploadMB = *req.MaxUploadMB
+	}
+	if err := models.ValidateMaxUploadMB(maxUploadMB); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	if dbService == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database service not initialized"})
 		return
@@ -151,6 +160,7 @@ func CreateProxy(c *gin.Context) {
 		WSEnabled:        wsEnabled,
 		RateLimitEnabled: rateLimitEnabled,
 		RateLimitRPS:     rateLimitRPS,
+		MaxUploadMB:      maxUploadMB,
 		Status:           "active",
 	}
 
@@ -276,6 +286,12 @@ func UpdateProxy(c *gin.Context) {
 			return
 		}
 	}
+	if req.MaxUploadMB != nil {
+		if err := models.ValidateMaxUploadMB(*req.MaxUploadMB); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+	}
 
 	if dbService == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database service not initialized"})
@@ -307,6 +323,9 @@ func UpdateProxy(c *gin.Context) {
 	}
 	if req.RateLimitRPS != nil {
 		proxy.RateLimitRPS = *req.RateLimitRPS
+	}
+	if req.MaxUploadMB != nil {
+		proxy.MaxUploadMB = *req.MaxUploadMB
 	}
 	if req.SSLEnabled != nil {
 		// If SSL is being enabled, check if certificate already exists

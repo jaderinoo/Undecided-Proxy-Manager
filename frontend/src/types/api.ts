@@ -15,6 +15,7 @@ export interface Proxy {
   ssl_path?: string;
   rate_limit_enabled: boolean;
   rate_limit_rps: number;
+  max_upload_mb: number;
   status: 'active' | 'inactive' | 'error';
   created_at: string;
   updated_at: string;
@@ -31,6 +32,7 @@ export interface ProxyCreateRequest {
   ws_enabled?: boolean;
   rate_limit_enabled?: boolean;
   rate_limit_rps?: number;
+  max_upload_mb?: number;
 }
 
 export interface ProxyUpdateRequest {
@@ -42,6 +44,7 @@ export interface ProxyUpdateRequest {
   ws_enabled?: boolean;
   rate_limit_enabled?: boolean;
   rate_limit_rps?: number;
+  max_upload_mb?: number;
 }
 
 export interface ProxyResponse {

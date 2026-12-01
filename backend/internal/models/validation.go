@@ -70,3 +70,12 @@ func ValidateRateLimitRPS(rps int) error {
 	}
 	return nil
 }
+
+// ValidateMaxUploadMB ensures an upload limit is a whole number of megabytes
+// that can be rendered safely as an nginx client_max_body_size value.
+func ValidateMaxUploadMB(mb int) error {
+	if mb < 1 || mb > 10240 {
+		return fmt.Errorf("max_upload_mb must be between 1 and 10240")
+	}
+	return nil
+}

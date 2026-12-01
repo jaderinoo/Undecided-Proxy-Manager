@@ -8,6 +8,10 @@ import (
 // when rate limiting is enabled and no explicit rate is provided.
 const DefaultRateLimitRPS = 15
 
+// DefaultMaxUploadMB is the nginx client_max_body_size, in megabytes, applied
+// to a proxy when no explicit upload limit is provided.
+const DefaultMaxUploadMB = 25
+
 type Proxy struct {
 	ID               int       `json:"id" db:"id"`
 	Name             string    `json:"name" db:"name"`
@@ -18,6 +22,7 @@ type Proxy struct {
 	SSLPath          string    `json:"ssl_path,omitempty" db:"ssl_path"`
 	RateLimitEnabled bool      `json:"rate_limit_enabled" db:"rate_limit_enabled"`
 	RateLimitRPS     int       `json:"rate_limit_rps" db:"rate_limit_rps"`
+	MaxUploadMB      int       `json:"max_upload_mb" db:"max_upload_mb"`
 	Status           string    `json:"status" db:"status"` // active, inactive, error
 	CreatedAt        time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at" db:"updated_at"`
@@ -31,6 +36,7 @@ type ProxyCreateRequest struct {
 	WSEnabled        *bool  `json:"ws_enabled,omitempty"`
 	RateLimitEnabled *bool  `json:"rate_limit_enabled,omitempty"`
 	RateLimitRPS     *int   `json:"rate_limit_rps,omitempty"`
+	MaxUploadMB      *int   `json:"max_upload_mb,omitempty"`
 }
 
 type ProxyUpdateRequest struct {
@@ -41,6 +47,7 @@ type ProxyUpdateRequest struct {
 	WSEnabled        *bool   `json:"ws_enabled,omitempty"`
 	RateLimitEnabled *bool   `json:"rate_limit_enabled,omitempty"`
 	RateLimitRPS     *int    `json:"rate_limit_rps,omitempty"`
+	MaxUploadMB      *int    `json:"max_upload_mb,omitempty"`
 }
 
 type Certificate struct {

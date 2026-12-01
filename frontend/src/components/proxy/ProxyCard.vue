@@ -92,6 +92,11 @@
           <div class="detail-label">Updated</div>
           <div class="detail-value">{{ formatDate(proxy.updated_at) }}</div>
         </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Max upload</div>
+          <div class="detail-value">{{ proxy.max_upload_mb || 25 }} MB</div>
+        </div>
       </div>
 
       <!-- Connected Containers -->

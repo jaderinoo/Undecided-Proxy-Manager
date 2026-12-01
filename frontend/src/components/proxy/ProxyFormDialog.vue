@@ -139,6 +139,19 @@
                 </div>
               </v-alert>
             </v-col>
+
+            <v-col cols="12">
+              <v-text-field
+                v-model.number="form.max_upload_mb"
+                label="Max upload size (MB)"
+                type="number"
+                variant="outlined"
+                density="compact"
+                hint="Largest request body nginx will accept for this proxy"
+                persistent-hint
+                :rules="[v => (Number.isInteger(v) && v >= 1 && v <= 10240) || 'Must be a whole number of MB from 1 to 10240']"
+              />
+            </v-col>
           </v-row>
         </v-form>
       </v-card-text>
@@ -197,6 +210,7 @@ const form = ref<ProxyCreateRequest & { id?: number }>({
   ws_enabled: false,
   rate_limit_enabled: true,
   rate_limit_rps: 15,
+  max_upload_mb: 25,
 });
 
 // Check if a certificate exists for the current domain
@@ -237,6 +251,7 @@ watch(() => props.editingProxy, (newValue) => {
       ws_enabled: newValue.ws_enabled || false,
       rate_limit_enabled: newValue.rate_limit_enabled ?? true,
       rate_limit_rps: newValue.rate_limit_rps || 15,
+      max_upload_mb: newValue.max_upload_mb ?? 25,
     };
   }
 });
@@ -257,6 +272,7 @@ const populateFormFromInitialData = () => {
       ws_enabled: props.initialData.ws_enabled || false,
       rate_limit_enabled: props.initialData.rate_limit_enabled ?? true,
       rate_limit_rps: props.initialData.rate_limit_rps || 15,
+      max_upload_mb: props.initialData.max_upload_mb ?? 25,
     };
   }
 };
@@ -270,6 +286,7 @@ const resetForm = () => {
     ws_enabled: false,
     rate_limit_enabled: true,
     rate_limit_rps: 15,
+    max_upload_mb: 25,
   };
   formValid.value = false;
   formRef.value?.reset();

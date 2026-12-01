@@ -33,6 +33,15 @@ func NewNginxService(configPath, reloadCommand, containerName string, dbService 
 	}
 }
 
+// clientMaxBodyMB returns a positive megabyte limit safe to embed in
+// client_max_body_size. A missing or zero value keeps the historical default.
+func clientMaxBodyMB(mb int) int {
+	if mb <= 0 {
+		return models.DefaultMaxUploadMB
+	}
+	return mb
+}
+
 // GenerateProxyConfig generates nginx configuration for a proxy
 func (n *NginxService) GenerateProxyConfig(proxy *models.Proxy) error {
 	// Read the template
@@ -146,6 +155,7 @@ func (n *NginxService) GenerateProxyConfig(proxy *models.Proxy) error {
 		RateLimitZone    string
 		RateLimitRPS     int
 		RateLimitBurst   int
+		ClientMaxBodyMB  int
 	}{
 		Domain:           proxy.Domain,
 		TargetURL:        proxy.TargetURL,
@@ -161,6 +171,7 @@ func (n *NginxService) GenerateProxyConfig(proxy *models.Proxy) error {
 		RateLimitZone:    fmt.Sprintf("proxy_%d", proxy.ID),
 		RateLimitRPS:     proxy.RateLimitRPS,
 		RateLimitBurst:   proxy.RateLimitRPS * 2,
+		ClientMaxBodyMB:  clientMaxBodyMB(proxy.MaxUploadMB),
 	}
 
 	// Generate config content
@@ -220,11 +231,11 @@ func (n *NginxService) isDockerEnvironment() bool {
 func (n *NginxService) reloadNginxDocker() error {
 	cmd := exec.Command("sh", "-c", n.ReloadCommand)
 	output, err := cmd.CombinedOutput()
-	
+
 	// Log the output for debugging
 	fmt.Printf("Nginx reload output: %s\n", string(output))
-	
- 	if err != nil {
+
+	if err != nil {
 		// If container doesn't exist or nginx is not available, log warning but don't fail
 		if strings.Contains(string(output), "not found") ||
 			strings.Contains(err.Error(), "not found") ||
@@ -237,12 +248,12 @@ func (n *NginxService) reloadNginxDocker() error {
 		}
 		return fmt.Errorf("failed to reload nginx via Docker: %s, error: %w", string(output), err)
 	}
-	
+
 	// Check if there are warnings in the output
 	if strings.Contains(string(output), "warn") {
 		fmt.Printf("Nginx reload completed with warnings: %s\n", string(output))
 	}
-	
+
 	return nil
 }
 
@@ -276,10 +287,10 @@ func (n *NginxService) TestNginxConfig() error {
 func (n *NginxService) testNginxConfigDocker() error {
 	cmd := exec.Command("sh", "-c", fmt.Sprintf("docker exec %s nginx -t", n.ContainerName))
 	output, err := cmd.CombinedOutput()
-	
+
 	// Log the output for debugging
 	fmt.Printf("Nginx config test output: %s\n", string(output))
-	
+
 	if err != nil {
 		// If container doesn't exist or nginx is not available, log warning but don't fail
 		if strings.Contains(string(output), "not found") ||
@@ -293,12 +304,12 @@ func (n *NginxService) testNginxConfigDocker() error {
 		}
 		return fmt.Errorf("nginx config test failed via Docker: %s, error: %w", string(output), err)
 	}
-	
+
 	// Check if there are warnings in the output
 	if strings.Contains(string(output), "warn") {
 		fmt.Printf("Nginx config test completed with warnings: %s\n", string(output))
 	}
-	
+
 	return nil
 }
 
@@ -360,14 +371,14 @@ func isValidPEMFile(path string, marker string) bool {
 		return false
 	}
 	content := string(b)
-	
+
 	// For PRIVATE KEY, check for common variants: RSA PRIVATE KEY, EC PRIVATE KEY, or just PRIVATE KEY
 	if marker == "PRIVATE KEY" {
 		return strings.Contains(content, "-----BEGIN RSA PRIVATE KEY") ||
 			strings.Contains(content, "-----BEGIN EC PRIVATE KEY") ||
 			strings.Contains(content, "-----BEGIN PRIVATE KEY")
 	}
-	
+
 	// For other markers (like CERTIFICATE), check exact match
 	needle := fmt.Sprintf("-----BEGIN %s", marker)
 	return strings.Contains(content, needle)
@@ -398,7 +409,7 @@ func (n *NginxService) UpdateProxyConfig(proxy *models.Proxy) error {
 func (n *NginxService) UpdateAdminConfig(allowedRanges []string) error {
 	templatePath := filepath.Join(n.ConfigPath, "upm-admin.conf.template")
 	outputPath := filepath.Join(n.ConfigPath, "upm-admin.conf")
-	
+
 	// Read the template
 	tmpl, err := template.ParseFiles(templatePath)
 	if err != nil {
@@ -443,7 +454,7 @@ func (n *NginxService) copyConfigToContainer(localPath, containerPath string) er
 	// Create the file in the container using docker exec
 	cmd := exec.Command("docker", "exec", "-i", n.ContainerName, "sh", "-c", fmt.Sprintf("cat > %s", containerPath))
 	cmd.Stdin = bytes.NewReader(content)
-	
+
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("failed to copy config to container: %w", err)
 	}
@@ -464,7 +475,7 @@ func (n *NginxService) GetAdminIPRestrictions() ([]string, error) {
 	// Parse the config to extract allow directives
 	var allowedRanges []string
 	lines := strings.Split(string(content), "\n")
-	
+
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "allow ") {

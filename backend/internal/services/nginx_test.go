@@ -164,6 +164,49 @@ func TestGenerateProxyConfig_RateLimitEnabled_RendersLimitReqDirectives(t *testi
 	}
 }
 
+func TestGenerateProxyConfig_CustomUploadLimit(t *testing.T) {
+	svc := newTestNginxService(t)
+
+	proxy := &models.Proxy{
+		ID:          6,
+		Domain:      "uploads.example.com",
+		TargetURL:   "http://backend:8080",
+		MaxUploadMB: 100,
+	}
+	if err := svc.GenerateProxyConfig(proxy); err != nil {
+		t.Fatalf("GenerateProxyConfig returned error: %v", err)
+	}
+
+	content, err := os.ReadFile(filepath.Join(svc.SitesEnabledPath, "proxy-6.conf"))
+	if err != nil {
+		t.Fatalf("expected config file: %v", err)
+	}
+	if !strings.Contains(string(content), "client_max_body_size 100m;") {
+		t.Errorf("expected custom upload limit, got:\n%s", content)
+	}
+}
+
+func TestGenerateProxyConfig_DefaultUploadLimit(t *testing.T) {
+	svc := newTestNginxService(t)
+
+	proxy := &models.Proxy{
+		ID:        7,
+		Domain:    "default-upload.example.com",
+		TargetURL: "http://backend:8080",
+	}
+	if err := svc.GenerateProxyConfig(proxy); err != nil {
+		t.Fatalf("GenerateProxyConfig returned error: %v", err)
+	}
+
+	content, err := os.ReadFile(filepath.Join(svc.SitesEnabledPath, "proxy-7.conf"))
+	if err != nil {
+		t.Fatalf("expected config file: %v", err)
+	}
+	if !strings.Contains(string(content), "client_max_body_size 25m;") {
+		t.Errorf("expected default 25m upload limit, got:\n%s", content)
+	}
+}
+
 func TestGenerateProxyConfig_RateLimitDisabled_NoLimitReqDirectives(t *testing.T) {
 	svc := newTestNginxService(t)
 

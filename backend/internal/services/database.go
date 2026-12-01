@@ -65,6 +65,7 @@ func (d *DatabaseService) initTables() error {
 		ssl_path TEXT,
 		rate_limit_enabled BOOLEAN DEFAULT TRUE,
 		rate_limit_rps INTEGER DEFAULT 15,
+		max_upload_mb INTEGER DEFAULT 25,
 		status TEXT DEFAULT 'active',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -93,6 +94,13 @@ func (d *DatabaseService) initTables() error {
 	if _, err := d.db.Exec(alterTableQuery6); err != nil {
 		// Ignore error if column already exists
 		fmt.Printf("Note: rate_limit_rps column may already exist: %v\n", err)
+	}
+
+	// Migration: Add max_upload_mb column to existing proxies table if it doesn't exist
+	alterTableQuery7 := `ALTER TABLE proxies ADD COLUMN max_upload_mb INTEGER DEFAULT 25;`
+	if _, err := d.db.Exec(alterTableQuery7); err != nil {
+		// Ignore error if column already exists
+		fmt.Printf("Note: max_upload_mb column may already exist: %v\n", err)
 	}
 
 	// Create users table
@@ -204,7 +212,7 @@ func (d *DatabaseService) initTables() error {
 		if _, err := d.db.Exec(migrateQuery); err != nil {
 			fmt.Printf("Warning: Failed to migrate is_upm_domain data: %v\n", err)
 		}
-		
+
 		// Drop the old column
 		dropColumnQuery := `ALTER TABLE dns_records DROP COLUMN is_upm_domain;`
 		if _, err := d.db.Exec(dropColumnQuery); err != nil {
@@ -232,7 +240,7 @@ func (d *DatabaseService) initTables() error {
 // Proxy methods
 func (d *DatabaseService) GetProxies() ([]models.Proxy, error) {
 	query := `
-		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, status, created_at, updated_at
+		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status, created_at, updated_at
 		FROM proxies
 		ORDER BY created_at DESC`
 
@@ -255,6 +263,7 @@ func (d *DatabaseService) GetProxies() ([]models.Proxy, error) {
 			&proxy.SSLPath,
 			&proxy.RateLimitEnabled,
 			&proxy.RateLimitRPS,
+			&proxy.MaxUploadMB,
 			&proxy.Status,
 			&proxy.CreatedAt,
 			&proxy.UpdatedAt,
@@ -270,7 +279,7 @@ func (d *DatabaseService) GetProxies() ([]models.Proxy, error) {
 
 func (d *DatabaseService) GetProxy(id int) (*models.Proxy, error) {
 	query := `
-		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, status, created_at, updated_at
+		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status, created_at, updated_at
 		FROM proxies
 		WHERE id = ?`
 
@@ -285,6 +294,7 @@ func (d *DatabaseService) GetProxy(id int) (*models.Proxy, error) {
 		&proxy.SSLPath,
 		&proxy.RateLimitEnabled,
 		&proxy.RateLimitRPS,
+		&proxy.MaxUploadMB,
 		&proxy.Status,
 		&proxy.CreatedAt,
 		&proxy.UpdatedAt,
@@ -302,10 +312,10 @@ func (d *DatabaseService) GetProxy(id int) (*models.Proxy, error) {
 
 func (d *DatabaseService) CreateProxy(proxy *models.Proxy) error {
 	query := `
-		INSERT INTO proxies (name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		INSERT INTO proxies (name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.Status)
+	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.MaxUploadMB, proxy.Status)
 	if err != nil {
 		return fmt.Errorf("failed to insert proxy: %w", err)
 	}
@@ -325,10 +335,10 @@ func (d *DatabaseService) CreateProxy(proxy *models.Proxy) error {
 func (d *DatabaseService) UpdateProxy(proxy *models.Proxy) error {
 	query := `
 		UPDATE proxies
-		SET name = ?, domain = ?, target_url = ?, ssl_enabled = ?, ws_enabled = ?, ssl_path = ?, rate_limit_enabled = ?, rate_limit_rps = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+		SET name = ?, domain = ?, target_url = ?, ssl_enabled = ?, ws_enabled = ?, ssl_path = ?, rate_limit_enabled = ?, rate_limit_rps = ?, max_upload_mb = ?, status = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ?`
 
-	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.Status, proxy.ID)
+	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.MaxUploadMB, proxy.Status, proxy.ID)
 	if err != nil {
 		return fmt.Errorf("failed to update proxy: %w", err)
 	}
@@ -744,10 +754,10 @@ func (d *DatabaseService) GetDNSRecordByDomain(domain string) (*models.DNSRecord
 	if len(parts) < 2 {
 		return nil, fmt.Errorf("invalid domain format")
 	}
-	
+
 	host := parts[0]
 	baseDomain := strings.Join(parts[1:], ".")
-	
+
 	query := `
 		SELECT dr.id, dr.config_id, dr.host, dr.current_ip, dr.allowed_ip_ranges, dr.dynamic_dns_refresh_rate, dr.include_backend, dr.backend_url, dr.last_update, dr.is_active, dr.created_at, dr.updated_at
 		FROM dns_records dr
@@ -961,7 +971,7 @@ func (d *DatabaseService) GetCertificateByDomain(domain string) (*models.Certifi
 
 func (d *DatabaseService) GetProxiesByDomain(domain string) ([]models.Proxy, error) {
 	query := `
-		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, status, created_at, updated_at
+		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status, created_at, updated_at
 		FROM proxies
 		WHERE domain = ? OR domain LIKE ?`
 
@@ -984,6 +994,7 @@ func (d *DatabaseService) GetProxiesByDomain(domain string) ([]models.Proxy, err
 			&proxy.SSLPath,
 			&proxy.RateLimitEnabled,
 			&proxy.RateLimitRPS,
+			&proxy.MaxUploadMB,
 			&proxy.Status,
 			&proxy.CreatedAt,
 			&proxy.UpdatedAt,
