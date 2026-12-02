@@ -14,18 +14,39 @@
       <v-chip :color="getExpiryChipColor()" size="x-small" class="mr-2">
         {{ getExpiryText() }}
       </v-chip>
-      <v-btn
-        size="small"
-        variant="text"
-        color="grey-darken-1"
-        @click="toggleExpanded"
-        class="action-btn"
-      >
-        <v-icon left size="small">{{
-          expanded ? 'mdi-chevron-up' : 'mdi-chevron-down'
-        }}</v-icon>
-        <span class="d-none d-sm-inline">{{ expanded ? 'Collapse' : 'Expand' }}</span>
-      </v-btn>
+      <v-menu location="bottom end">
+        <template #activator="{ props: menuProps }">
+          <v-btn
+            v-bind="menuProps"
+            icon
+            size="small"
+            variant="text"
+            aria-label="Certificate actions"
+          >
+            <v-icon>mdi-dots-vertical</v-icon>
+          </v-btn>
+        </template>
+        <v-list density="compact" min-width="200">
+          <v-list-item
+            prepend-icon="mdi-refresh"
+            title="Renew"
+            :disabled="isRenewing"
+            @click="renewCertificate"
+          />
+          <v-list-item
+            prepend-icon="mdi-server-network"
+            title="Show proxies"
+            @click="viewProxies"
+          />
+          <v-list-item
+            prepend-icon="mdi-delete"
+            title="Delete"
+            base-color="error"
+            :disabled="isDeleting"
+            @click="deleteCertificate"
+          />
+        </v-list>
+      </v-menu>
     </v-card-title>
 
     <v-card-text class="py-2">
@@ -57,85 +78,7 @@
         </v-col>
       </v-row>
 
-      <!-- Associated Proxies -->
-      <div v-if="proxies.length > 0" class="mt-2">
-        <div class="text-caption text-grey-darken-2 mb-1">
-          Associated Proxies
-        </div>
-        <div class="d-flex flex-wrap gap-1">
-          <v-chip
-            v-for="proxy in proxies"
-            :key="proxy.id"
-            size="x-small"
-            :color="getProxyStatusColor(proxy.status)"
-            variant="outlined"
-          >
-            <v-icon left size="x-small">mdi-server-network</v-icon>
-            {{ proxy.name }}
-          </v-chip>
-        </div>
-      </div>
-
-      <!-- Expanded Details -->
-      <v-expand-transition>
-        <div v-if="expanded" class="mt-2">
-          <v-divider class="mb-2"></v-divider>
-
-          <v-row>
-            <v-col cols="12" md="6">
-              <div class="text-caption text-grey-darken-2 mb-1">
-                Last Updated
-              </div>
-              <div class="text-body-2 text-grey-darken-3 mb-2">
-                {{ formatDate(certificate.updated_at) }}
-              </div>
-
-              <div class="text-caption text-grey-darken-2 mb-1">
-                Days Until Expiry
-              </div>
-              <div class="text-body-2 text-grey-darken-3 mb-2">
-                {{ getDaysUntilExpiryText() }}
-              </div>
-            </v-col>
-
-            <v-col cols="12" md="6">
-              <div class="text-caption text-grey-darken-2 mb-1">Actions</div>
-              <div class="d-flex flex-wrap gap-1">
-                <v-btn
-                  size="x-small"
-                  color="primary"
-                  variant="outlined"
-                  @click="renewCertificate"
-                  :loading="isRenewing"
-                >
-                  <v-icon left size="x-small">mdi-refresh</v-icon>
-                  Renew
-                </v-btn>
-                <v-btn
-                  size="x-small"
-                  color="info"
-                  variant="outlined"
-                  @click="viewProxies"
-                >
-                  <v-icon left size="x-small">mdi-server-network</v-icon>
-                  View Proxies
-                </v-btn>
-                <v-btn
-                  size="x-small"
-                  color="error"
-                  variant="outlined"
-                  @click="deleteCertificate"
-                  :loading="isDeleting"
-                >
-                  <v-icon left size="x-small">mdi-delete</v-icon>
-                  Delete
-                </v-btn>
-              </div>
-            </v-col>
-          </v-row>
-
-          <!-- Proxies List -->
-          <div v-if="showProxies && proxies.length > 0" class="mt-2">
+      <div v-if="showProxies && proxies.length > 0" class="mt-2">
             <div class="text-caption text-grey-darken-2 mb-1">
               Proxy Details
             </div>
@@ -167,9 +110,7 @@
                 </template>
               </v-list-item>
             </v-list>
-          </div>
-        </div>
-      </v-expand-transition>
+      </div>
     </v-card-text>
   </v-card>
 </template>
@@ -191,15 +132,10 @@ const emit = defineEmits<{
   renewed: [certificate: Certificate];
 }>();
 
-const expanded = ref(false);
 const showProxies = ref(false);
 const proxies = ref<Proxy[]>([]);
 const isRenewing = ref(false);
 const isDeleting = ref(false);
-
-const toggleExpanded = () => {
-  expanded.value = !expanded.value;
-};
 
 const viewProxies = async () => {
   if (showProxies.value) {
@@ -307,15 +243,6 @@ const getExpiryText = () => {
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   return `${days}d`;
-};
-
-const getDaysUntilExpiryText = () => {
-  const days = daysUntilExpiry();
-
-  if (days < 0) return 'Expired';
-  if (days === 0) return 'Expires today';
-  if (days === 1) return 'Expires tomorrow';
-  return `${days} days`;
 };
 
 const getProxyStatusColor = (status: string): string => {

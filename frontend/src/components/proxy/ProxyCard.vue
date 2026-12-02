@@ -28,46 +28,54 @@
       </div>
       <div class="card-actions">
         <v-btn
-          v-if="hasMatchingCert"
-          size="small"
-          variant="text"
-          color="info"
-          @click="showCertificateInfo = true"
-        >
-          <v-icon>mdi-information</v-icon>
-          <span class="d-none d-sm-inline">Info</span>
-        </v-btn>
-        <v-btn
+          :href="siteUrl"
+          target="_blank"
+          rel="noopener"
           size="small"
           variant="text"
           color="primary"
-          @click="$emit('regenerate', proxy)"
-          :loading="regenerating"
         >
-          <v-tooltip activator="parent" location="top">
-            Regenerate nginx proxy configuration
-          </v-tooltip>
-          <v-icon>mdi-cog-refresh</v-icon>
-          <span class="d-none d-sm-inline">Regenerate</span>
+          <v-icon>mdi-open-in-new</v-icon>
+          <span class="d-none d-sm-inline">Open</span>
         </v-btn>
-        <v-btn
-          size="small"
-          variant="text"
-          color="grey-darken-1"
-          @click="$emit('edit', proxy)"
-        >
-          <v-icon>mdi-pencil</v-icon>
-          <span class="d-none d-sm-inline">Edit</span>
-        </v-btn>
-        <v-btn
-          size="small"
-          variant="text"
-          color="error"
-          @click="$emit('delete', proxy)"
-        >
-          <v-icon>mdi-delete</v-icon>
-          <span class="d-none d-sm-inline">Delete</span>
-        </v-btn>
+        <v-menu location="bottom end">
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              v-bind="menuProps"
+              icon
+              size="small"
+              variant="text"
+              aria-label="Proxy actions"
+            >
+              <v-icon>mdi-dots-vertical</v-icon>
+            </v-btn>
+          </template>
+          <v-list density="compact" min-width="200">
+            <v-list-item
+              prepend-icon="mdi-pencil"
+              title="Edit"
+              @click="emit('edit', proxy)"
+            />
+            <v-list-item
+              prepend-icon="mdi-cog-refresh"
+              title="Regenerate config"
+              :disabled="regenerating"
+              @click="emit('regenerate', proxy)"
+            />
+            <v-list-item
+              v-if="hasMatchingCert"
+              prepend-icon="mdi-certificate"
+              title="Certificate"
+              @click="showCertificateInfo = true"
+            />
+            <v-list-item
+              prepend-icon="mdi-delete"
+              title="Delete"
+              base-color="error"
+              @click="emit('delete', proxy)"
+            />
+          </v-list>
+        </v-menu>
       </div>
     </v-card-title>
 
@@ -75,7 +83,9 @@
       <div class="details-grid">
         <div class="detail-item">
           <div class="detail-label">Domain</div>
-          <div class="detail-value">{{ proxy.domain }}</div>
+          <div class="detail-value">
+            <a class="detail-link" :href="siteUrl" target="_blank" rel="noopener">{{ proxy.domain }}</a>
+          </div>
         </div>
 
         <div class="detail-item">
@@ -84,8 +94,8 @@
         </div>
 
         <div class="detail-item">
-          <div class="detail-label">Created</div>
-          <div class="detail-value">{{ formatDate(proxy.created_at) }}</div>
+          <div class="detail-label">Rate limit</div>
+          <div class="detail-value">{{ proxy.rate_limit_enabled ? `${proxy.rate_limit_rps}/s` : 'Off' }}</div>
         </div>
 
         <div class="detail-item">
@@ -190,17 +200,20 @@
 import { computed, ref, watch } from 'vue';
 import { apiService } from '../../services/api';
 import type { Certificate, Proxy } from '../../types/api';
+import { publicProxyUrl } from '../../utils/proxy';
 
 const props = defineProps<{
   proxy: Proxy;
   regenerating?: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   edit: [proxy: Proxy];
   delete: [proxy: Proxy];
   regenerate: [proxy: Proxy];
 }>();
+
+const siteUrl = computed(() => publicProxyUrl(props.proxy));
 
 const showCertificateInfo = ref(false);
 const loadingCertificate = ref(false);
@@ -287,30 +300,10 @@ const formatDate = (dateString: string) => {
   flex: 1;
 }
 
-/* Mobile layout improvements */
+/* Keep the title and actions on one row, including on a phone. */
 @media (max-width: 600px) {
-  .card-header {
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
   .proxy-info {
-    justify-content: center;
-    text-align: center;
-  }
-
-  .card-actions {
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-1);
-    width: 100%;
-  }
-
-  .card-actions .v-btn {
-    width: auto;
-    min-width: 120px;
-    justify-content: center;
+    justify-content: flex-start;
   }
 }
 

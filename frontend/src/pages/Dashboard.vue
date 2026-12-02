@@ -41,7 +41,7 @@
             @refresh="loadProxies"
             @clear-error="error = null"
             @view-all="$router.push('/proxies')"
-            @add-proxy="$router.push('/proxies')"
+            @add-proxy="openBlankCreate"
           />
         </v-col>
 
@@ -68,36 +68,6 @@
       @cancel="closeCreateProxyDialog"
     />
 
-    <!-- Edit Proxy Dialog -->
-    <ProxyFormDialog
-      v-model:show="editProxyDialog"
-      :editing-proxy="editingProxy"
-      @save="handleEditProxy"
-      @cancel="closeEditProxyDialog"
-    />
-
-    <!-- Delete Confirmation Dialog -->
-    <v-dialog v-model="deleteProxyDialog" max-width="400px">
-      <v-card>
-        <v-card-title>
-          <v-icon left color="error">mdi-delete</v-icon>
-          Delete Proxy
-        </v-card-title>
-        <v-card-text>
-          Are you sure you want to delete the proxy "{{ proxyToDelete?.name }}"?
-          This action cannot be undone.
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer></v-spacer>
-          <v-btn color="grey" variant="text" @click="closeDeleteProxyDialog">
-            Cancel
-          </v-btn>
-          <v-btn color="error" @click="deleteProxy" :loading="deletingProxy">
-            Delete
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
   </AppLayout>
 </template>
 
@@ -109,12 +79,8 @@ import ProxyFormDialog from '../components/proxy/ProxyFormDialog.vue';
 import ProxyOverview from '../components/proxy/ProxyOverview.vue';
 import QuickStatCard from '../components/ui/QuickStatCard.vue';
 import { apiService } from '../services/api';
-import type {
-  Container,
-  Proxy,
-  ProxyCreateRequest,
-  ProxyUpdateRequest,
-} from '../types/api';
+import type { Container, Proxy, ProxyCreateRequest, ProxyUpdateRequest } from '../types/api';
+import { containerTargetUrl } from '../utils/proxy';
 
 const proxies = ref<Proxy[]>([]);
 const containers = ref<Container[]>([]);
@@ -126,16 +92,8 @@ const showAllContainers = ref(false);
 
 // Dialog state
 const createProxyDialog = ref(false);
-const editProxyDialog = ref(false);
 const creatingProxy = ref(false);
-const updatingProxy = ref(false);
-const editingProxy = ref<Proxy | null>(null);
 const containerFormData = ref<Partial<ProxyCreateRequest> | undefined>(undefined);
-
-// Delete proxy dialog state
-const deleteProxyDialog = ref(false);
-const deletingProxy = ref(false);
-const proxyToDelete = ref<Proxy | null>(null);
 
 // Nginx reload state
 
@@ -176,25 +134,9 @@ const loadContainers = async () => {
 };
 
 
-const getContainerTargetUrl = (container: Container) => {
-  // Try to find a port mapping for common web ports
-  const webPorts = [80, 3000, 5000, 8000, 8080, 9000];
-
-  for (const port of webPorts) {
-    const portMapping = container.ports?.find(p => p.private_port === port);
-    if (portMapping) {
-      return `http://localhost:${portMapping.public_port}`;
-    }
-  }
-
-  // If no web port found, use the first available port
-  if (container.ports && container.ports.length > 0) {
-    const firstPort = container.ports[0];
-    return `http://localhost:${firstPort.public_port}`;
-  }
-
-  // Fallback to localhost:3000
-  return 'http://localhost:3000';
+const openBlankCreate = () => {
+  containerFormData.value = undefined;
+  createProxyDialog.value = true;
 };
 
 
@@ -210,7 +152,7 @@ const openCreateProxyForContainer = (container: Container) => {
   containerFormData.value = {
     name: `${container.name || 'container'}-proxy`,
     domain: `${container.name || 'container'}.example.com`,
-    target_url: getContainerTargetUrl(container),
+    target_url: containerTargetUrl(container, proxies.value),
     ssl_enabled: false,
   };
   createProxyDialog.value = true;
@@ -236,76 +178,6 @@ const handleCreateProxy = async (data: ProxyCreateRequest | ProxyUpdateRequest, 
     creatingProxy.value = false;
   }
 };
-
-// Edit proxy dialog methods
-
-const closeEditProxyDialog = () => {
-  editProxyDialog.value = false;
-  editingProxy.value = null;
-  error.value = null;
-};
-
-const handleEditProxy = async (data: ProxyCreateRequest | ProxyUpdateRequest, _isEdit: boolean) => {
-  if (!editingProxy.value) return;
-
-  try {
-    updatingProxy.value = true;
-    error.value = null;
-
-    const response = await apiService.updateProxy(editingProxy.value.id, data as ProxyUpdateRequest);
-
-    // Update the proxy in the list
-    if (response.data) {
-      const proxyIndex = proxies.value.findIndex(p => p.id === editingProxy.value!.id);
-      if (proxyIndex !== -1) {
-        proxies.value[proxyIndex] = response.data;
-      }
-    }
-
-    // Close dialog
-    closeEditProxyDialog();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to update proxy';
-  } finally {
-    updatingProxy.value = false;
-  }
-};
-
-// Delete proxy dialog methods
-
-const closeDeleteProxyDialog = () => {
-  deleteProxyDialog.value = false;
-  proxyToDelete.value = null;
-  error.value = null;
-};
-
-const deleteProxy = async () => {
-  if (!proxyToDelete.value) return;
-
-  try {
-    deletingProxy.value = true;
-    error.value = null;
-
-    // Store the proxy ID before deletion
-    const proxyId = proxyToDelete.value.id;
-
-    await apiService.deleteProxy(proxyId);
-
-    // Remove the proxy from the list
-    const proxyIndex = proxies.value.findIndex(p => p.id === proxyId);
-    if (proxyIndex !== -1) {
-      proxies.value.splice(proxyIndex, 1);
-    }
-
-    // Close dialog
-    closeDeleteProxyDialog();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to delete proxy';
-  } finally {
-    deletingProxy.value = false;
-  }
-};
-
 
 const toggleContainerDisplay = () => {
   showAllContainers.value = !showAllContainers.value;

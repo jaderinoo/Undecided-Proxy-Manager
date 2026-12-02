@@ -262,6 +262,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StatsCards from '../components/ui/StatsCards.vue';
 import { apiService } from '../services/api';
+import { containerTargetUrl } from '../utils/proxy';
 import type {
   Certificate,
   Container,
@@ -631,26 +632,8 @@ const getContainerStatusIcon = (state: string) => {
   }
 };
 
-const getContainerTargetUrl = (container: Container) => {
-  // Try to find a port mapping for common web ports
-  const webPorts = [80, 3000, 5000, 8000, 8080, 9000];
-
-  for (const port of webPorts) {
-    const portMapping = container.ports?.find(p => p.private_port === port);
-    if (portMapping) {
-      return `http://localhost:${portMapping.public_port}`;
-    }
-  }
-
-  // If no web port found, use the first available port
-  if (container.ports && container.ports.length > 0) {
-    const firstPort = container.ports[0];
-    return `http://localhost:${firstPort.public_port}`;
-  }
-
-  // Fallback to localhost:3000
-  return 'http://localhost:3000';
-};
+const getContainerTargetUrl = (container: Container) =>
+  containerTargetUrl(container, proxies.value);
 
 const selectContainer = (container: Container) => {
   selectedContainer.value = container;

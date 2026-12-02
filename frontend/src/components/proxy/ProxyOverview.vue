@@ -47,7 +47,11 @@
               </template>
 
               <v-list-item-title>{{ proxy.name }}</v-list-item-title>
-              <v-list-item-subtitle>{{ proxy.domain }}</v-list-item-subtitle>
+              <v-list-item-subtitle>
+                <a class="detail-link" :href="publicProxyUrl(proxy)" target="_blank" rel="noopener" @click.stop>
+                  {{ proxy.domain }}
+                </a>
+              </v-list-item-subtitle>
 
               <template v-slot:append>
                 <v-chip
@@ -94,6 +98,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Proxy } from '../../types/api';
+import { publicProxyUrl } from '../../utils/proxy';
 import ErrorAlert from '../ui/ErrorAlert.vue';
 import LoadingSpinner from '../ui/LoadingSpinner.vue';
 import StatsCards from '../ui/StatsCards.vue';
@@ -148,9 +153,9 @@ const errorProxies = computed(
 );
 
 const recentProxies = computed(() => {
-  return props.proxies
+  return [...props.proxies]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 5); // Show only the 5 most recent proxies
+    .slice(0, 5);
 });
 
 const proxyStats = computed(() => [

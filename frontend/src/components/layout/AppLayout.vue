@@ -2,8 +2,9 @@
   <v-app>
     <v-navigation-drawer
       v-model="drawer"
-      permanent
-      width="280"
+      :permanent="mdAndUp"
+      :temporary="!mdAndUp"
+      width="240"
       class="navigation-drawer"
     >
       <v-list-item
@@ -26,22 +27,6 @@
         ></v-list-item>
 
         <v-list-item
-          prepend-icon="mdi-dns"
-          title="DNS Management"
-          value="dns"
-          :to="{ name: 'DNS' }"
-          class="nav-item"
-        ></v-list-item>
-
-        <v-list-item
-          prepend-icon="mdi-docker"
-          title="Containers"
-          value="containers"
-          :to="{ name: 'Containers' }"
-          class="nav-item"
-        ></v-list-item>
-
-        <v-list-item
           prepend-icon="mdi-server-network"
           title="Proxies"
           value="proxies"
@@ -58,6 +43,22 @@
         ></v-list-item>
 
         <v-list-item
+          prepend-icon="mdi-dns"
+          title="DNS"
+          value="dns"
+          :to="{ name: 'DNS' }"
+          class="nav-item"
+        ></v-list-item>
+
+        <v-list-item
+          prepend-icon="mdi-docker"
+          title="Containers"
+          value="containers"
+          :to="{ name: 'Containers' }"
+          class="nav-item"
+        ></v-list-item>
+
+        <v-list-item
           prepend-icon="mdi-cog"
           title="Settings"
           value="settings"
@@ -68,10 +69,7 @@
     </v-navigation-drawer>
     <v-app-bar color="primary" dark>
       <v-app-bar-nav-icon @click="drawer = !drawer"></v-app-bar-nav-icon>
-      <v-app-bar-title>
-        <v-icon left>mdi-proxy</v-icon>
-        UPM Dashboard
-      </v-app-bar-title>
+      <v-app-bar-title>{{ pageTitle }}</v-app-bar-title>
       <v-spacer></v-spacer>
       <!-- Actions -->
       <v-btn icon @click="$emit('refresh')" class="mr-2">
@@ -90,15 +88,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useDisplay } from 'vuetify';
 import { useAuthStore } from '../../stores/auth';
 import ThemeToggle from './ThemeToggle.vue';
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
+const { mdAndUp } = useDisplay();
 
 const drawer = ref(true);
+const pageTitle = computed(() => (route.meta.title as string) || 'UPM');
 
 const handleLogout = () => {
   authStore.logout();

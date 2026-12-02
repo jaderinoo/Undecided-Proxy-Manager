@@ -19,19 +19,7 @@
                   item-name="Containers"
                   :loading="loading"
                   @refresh="loadContainers"
-                >
-                  <template #actions>
-                    <v-btn
-                      color="success"
-                      variant="text"
-                      size="small"
-                      @click="loadContainers"
-                    >
-                      <v-icon left>mdi-docker</v-icon>
-                      View All
-                    </v-btn>
-                  </template>
-                </PageHeader>
+                />
 
                 <!-- Filter and Search -->
                 <FilterBar

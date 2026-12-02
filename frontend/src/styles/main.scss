@@ -518,6 +518,15 @@ h6 { font-size: 1rem; } // 16px
   word-break: break-word;
 }
 
+.detail-link {
+  color: rgb(var(--v-theme-primary));
+  text-decoration: none;
+}
+
+.detail-link:hover {
+  text-decoration: underline;
+}
+
 // =============================================================================
 // Bauhaus Responsive Typography
 // =============================================================================
