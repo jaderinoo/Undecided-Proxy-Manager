@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"upm-backend/internal/models"
 	"upm-backend/internal/services"
@@ -142,6 +143,16 @@ func CreateProxy(c *gin.Context) {
 		return
 	}
 
+	allowedIPRanges := ""
+	if req.AllowedIPRanges != nil {
+		ranges, err := models.ParseAllowedIPRanges(*req.AllowedIPRanges)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		allowedIPRanges = strings.Join(ranges, ",")
+	}
+
 	if dbService == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database service not initialized"})
 		return
@@ -161,6 +172,7 @@ func CreateProxy(c *gin.Context) {
 		RateLimitEnabled: rateLimitEnabled,
 		RateLimitRPS:     rateLimitRPS,
 		MaxUploadMB:      maxUploadMB,
+		AllowedIPRanges:  allowedIPRanges,
 		Status:           "active",
 	}
 
@@ -292,6 +304,18 @@ func UpdateProxy(c *gin.Context) {
 			return
 		}
 	}
+	if req.AllowedIPRanges != nil {
+		if _, err := models.ParseAllowedIPRanges(*req.AllowedIPRanges); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+	}
+	if req.Status != nil {
+		if err := models.ValidateUserProxyStatus(*req.Status); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+	}
 
 	if dbService == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database service not initialized"})
@@ -326,6 +350,17 @@ func UpdateProxy(c *gin.Context) {
 	}
 	if req.MaxUploadMB != nil {
 		proxy.MaxUploadMB = *req.MaxUploadMB
+	}
+	if req.AllowedIPRanges != nil {
+		ranges, err := models.ParseAllowedIPRanges(*req.AllowedIPRanges)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		proxy.AllowedIPRanges = strings.Join(ranges, ",")
+	}
+	if req.Status != nil {
+		proxy.Status = *req.Status
 	}
 	if req.SSLEnabled != nil {
 		// If SSL is being enabled, check if certificate already exists

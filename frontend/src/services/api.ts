@@ -18,6 +18,7 @@ import type {
   JobInfo,
   Proxy,
   ProxyCreateRequest,
+  ProxyErrorLine,
   ProxyResponse,
   ProxyUpdateRequest,
   Settings,
@@ -163,6 +164,14 @@ class ApiService {
     return this.request(`/api/v1/proxies/${id}`, {
       method: 'DELETE',
     });
+  }
+
+  async checkProxies(): Promise<ApiResponse<{ id: number; status: Proxy['status'] }[]>> {
+    return this.request('/api/v1/proxies/check', { method: 'POST' });
+  }
+
+  async getProxyErrors(id: number): Promise<ApiResponse<ProxyErrorLine[]> & { error?: string }> {
+    return this.request(`/api/v1/proxies/${id}/errors`);
   }
 
   async getProxyCertificate(id: number): Promise<ApiResponse<Certificate>> {

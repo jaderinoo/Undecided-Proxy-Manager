@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -78,4 +79,43 @@ func ValidateMaxUploadMB(mb int) error {
 		return fmt.Errorf("max_upload_mb must be between 1 and 10240")
 	}
 	return nil
+}
+
+// ValidateUserProxyStatus allows the UI to enable or disable a proxy.
+// "error" is reserved for a failed reachability check.
+func ValidateUserProxyStatus(status string) error {
+	if status != "active" && status != "inactive" {
+		return fmt.Errorf("status must be active or inactive")
+	}
+	return nil
+}
+
+// ParseAllowedIPRanges splits a comma- or newline-separated allow list into
+// IP addresses and CIDRs that are safe to embed in an nginx allow directive.
+// An empty value means no proxy-level restriction.
+func ParseAllowedIPRanges(raw string) ([]string, error) {
+	raw = strings.ReplaceAll(raw, "\n", ",")
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+
+	var ranges []string
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if strings.ContainsAny(part, " \t\"'{};#") {
+			return nil, fmt.Errorf("invalid IP range %q", part)
+		}
+		if net.ParseIP(part) != nil {
+			ranges = append(ranges, part)
+			continue
+		}
+		if _, _, err := net.ParseCIDR(part); err != nil {
+			return nil, fmt.Errorf("invalid IP range %q", part)
+		}
+		ranges = append(ranges, part)
+	}
+	return ranges, nil
 }

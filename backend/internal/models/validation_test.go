@@ -88,6 +88,43 @@ func TestValidateBackendURL(t *testing.T) {
 	}
 }
 
+func TestParseAllowedIPRanges(t *testing.T) {
+	ranges, err := ParseAllowedIPRanges(" 10.0.0.0/8, 192.168.1.1\n172.16.0.0/12 ")
+	if err != nil {
+		t.Fatalf("ParseAllowedIPRanges() error = %v", err)
+	}
+	want := []string{"10.0.0.0/8", "192.168.1.1", "172.16.0.0/12"}
+	if len(ranges) != len(want) {
+		t.Fatalf("ParseAllowedIPRanges() = %v, want %v", ranges, want)
+	}
+	for i := range want {
+		if ranges[i] != want[i] {
+			t.Errorf("range[%d] = %q, want %q", i, ranges[i], want[i])
+		}
+	}
+
+	if _, err := ParseAllowedIPRanges(""); err != nil {
+		t.Errorf("empty allow list should be valid, got %v", err)
+	}
+	for _, bad := range []string{"not-an-ip", "10.0.0.1; allow all", "10.0.0.0/8 extra"} {
+		if _, err := ParseAllowedIPRanges(bad); err == nil {
+			t.Errorf("ParseAllowedIPRanges(%q) = nil, want error", bad)
+		}
+	}
+}
+
+func TestValidateUserProxyStatus(t *testing.T) {
+	if err := ValidateUserProxyStatus("active"); err != nil {
+		t.Errorf("active: %v", err)
+	}
+	if err := ValidateUserProxyStatus("inactive"); err != nil {
+		t.Errorf("inactive: %v", err)
+	}
+	if err := ValidateUserProxyStatus("error"); err == nil {
+		t.Error("error status should be rejected from the user")
+	}
+}
+
 func TestValidateMaxUploadMB(t *testing.T) {
 	for _, mb := range []int{1, 25, 100, 10240} {
 		if err := ValidateMaxUploadMB(mb); err != nil {

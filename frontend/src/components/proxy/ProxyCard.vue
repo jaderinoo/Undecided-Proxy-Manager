@@ -52,6 +52,16 @@
           </template>
           <v-list density="compact" min-width="200">
             <v-list-item
+              :prepend-icon="proxy.status === 'inactive' ? 'mdi-play' : 'mdi-pause'"
+              :title="proxy.status === 'inactive' ? 'Enable' : 'Disable'"
+              @click="emit('set-status', proxy, proxy.status === 'inactive' ? 'active' : 'inactive')"
+            />
+            <v-list-item
+              prepend-icon="mdi-alert-circle-outline"
+              title="Recent errors"
+              @click="openErrors"
+            />
+            <v-list-item
               prepend-icon="mdi-pencil"
               title="Edit"
               @click="emit('edit', proxy)"
@@ -107,6 +117,11 @@
           <div class="detail-label">Max upload</div>
           <div class="detail-value">{{ proxy.max_upload_mb || 25 }} MB</div>
         </div>
+
+        <div class="detail-item">
+          <div class="detail-label">Access</div>
+          <div class="detail-value">{{ proxy.allowed_ip_ranges || 'From DNS record' }}</div>
+        </div>
       </div>
 
       <!-- Connected Containers -->
@@ -125,6 +140,31 @@
         </div>
       </div>
     </v-card-text>
+
+    <v-dialog v-model="showErrors" max-width="720px">
+      <v-card>
+        <v-card-title>Recent errors for {{ proxy.domain }}</v-card-title>
+        <v-card-text>
+          <div v-if="loadingErrors" class="text-center py-4">
+            <v-progress-circular indeterminate color="primary" />
+          </div>
+          <v-alert v-else-if="errorsMessage" type="warning" variant="tonal">
+            {{ errorsMessage }}
+          </v-alert>
+          <v-list v-else-if="errorLines.length" density="compact">
+            <v-list-item v-for="(line, index) in errorLines" :key="index">
+              <v-list-item-title class="text-caption">{{ line.time }}</v-list-item-title>
+              <v-list-item-subtitle style="white-space: normal;">{{ line.message }}</v-list-item-subtitle>
+            </v-list-item>
+          </v-list>
+          <div v-else class="text-body-2">No recent 413 or upstream errors for this site.</div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="showErrors = false">Close</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <!-- Certificate Information Dialog -->
     <v-dialog v-model="showCertificateInfo" max-width="600px">
@@ -199,7 +239,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { apiService } from '../../services/api';
-import type { Certificate, Proxy } from '../../types/api';
+import type { Certificate, Proxy, ProxyErrorLine } from '../../types/api';
 import { publicProxyUrl } from '../../utils/proxy';
 
 const props = defineProps<{
@@ -211,7 +251,29 @@ const emit = defineEmits<{
   edit: [proxy: Proxy];
   delete: [proxy: Proxy];
   regenerate: [proxy: Proxy];
+  'set-status': [proxy: Proxy, status: 'active' | 'inactive'];
 }>();
+
+const showErrors = ref(false);
+const loadingErrors = ref(false);
+const errorsMessage = ref<string | null>(null);
+const errorLines = ref<ProxyErrorLine[]>([]);
+
+const openErrors = async () => {
+  showErrors.value = true;
+  loadingErrors.value = true;
+  errorsMessage.value = null;
+  errorLines.value = [];
+  try {
+    const response = await apiService.getProxyErrors(props.proxy.id);
+    errorLines.value = response.data || [];
+    errorsMessage.value = response.error || null;
+  } catch (err) {
+    errorsMessage.value = err instanceof Error ? err.message : 'Failed to read nginx errors';
+  } finally {
+    loadingErrors.value = false;
+  }
+};
 
 const siteUrl = computed(() => publicProxyUrl(props.proxy));
 

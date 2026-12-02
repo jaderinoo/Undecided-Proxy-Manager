@@ -213,6 +213,8 @@ func main() {
 			{
 				proxies.GET("", handlers.GetProxies)
 				proxies.POST("", handlers.CreateProxy)
+				proxies.POST("/check", handlers.CheckProxies)
+				proxies.GET("/:id/errors", handlers.GetProxyErrors)
 				proxies.GET("/:id", handlers.GetProxy)
 				proxies.PUT("/:id", handlers.UpdateProxy)
 				proxies.DELETE("/:id", handlers.DeleteProxy)

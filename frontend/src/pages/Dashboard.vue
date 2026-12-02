@@ -1,31 +1,30 @@
 <template>
-  <AppLayout @refresh="loadProxies">
+  <AppLayout @refresh="load">
     <v-container>
-      <!-- Quick Stats -->
       <v-row class="mb-4">
-        <v-col cols="12" sm="6" md="4">
+        <v-col cols="12" sm="4">
           <QuickStatCard
-            :value="proxies?.length || 0"
+            :value="proxies.length"
             label="Proxies"
             icon="mdi-server-network"
             color="primary"
             icon-color="primary"
           />
         </v-col>
-        <v-col cols="12" sm="6" md="4">
+        <v-col cols="12" sm="4">
           <QuickStatCard
-            :value="containers?.length || 0"
-            label="Containers"
-            icon="mdi-docker"
-            color="success"
-            icon-color="success"
+            :value="downProxies.length"
+            label="Down"
+            icon="mdi-alert-circle"
+            color="error"
+            icon-color="error"
           />
         </v-col>
-        <v-col cols="12" sm="6" md="4">
+        <v-col cols="12" sm="4">
           <QuickStatCard
-            :value="sslCount"
-            label="SSL Enabled"
-            icon="mdi-shield-check"
+            :value="expiringCertificates.length"
+            label="Certs expiring"
+            icon="mdi-certificate"
             color="warning"
             icon-color="warning"
           />
@@ -33,163 +32,120 @@
       </v-row>
 
       <v-row>
-        <v-col cols="12">
-          <ProxyOverview
-            :proxies="proxies"
-            :loading="loading"
-            :error="error"
-            @refresh="loadProxies"
-            @clear-error="error = null"
-            @view-all="$router.push('/proxies')"
-            @add-proxy="openBlankCreate"
-          />
+        <v-col cols="12" md="6">
+          <v-card>
+            <v-card-title class="d-flex align-center">
+              Sites down
+              <v-spacer />
+              <v-btn variant="text" size="small" to="/proxies">All proxies</v-btn>
+            </v-card-title>
+            <v-card-text>
+              <v-alert v-if="error" type="error" variant="tonal" class="mb-3">{{ error }}</v-alert>
+              <div v-if="loading" class="text-center py-4">
+                <v-progress-circular indeterminate color="primary" />
+              </div>
+              <v-list v-else-if="downProxies.length" density="compact">
+                <v-list-item
+                  v-for="proxy in downProxies"
+                  :key="proxy.id"
+                  :href="siteUrl(proxy)"
+                  target="_blank"
+                >
+                  <v-list-item-title>{{ proxy.domain }}</v-list-item-title>
+                  <v-list-item-subtitle>{{ proxy.target_url }}</v-list-item-subtitle>
+                </v-list-item>
+              </v-list>
+              <div v-else class="text-body-2">Every enabled site answered.</div>
+            </v-card-text>
+          </v-card>
         </v-col>
 
-        <v-col cols="12">
-          <ContainerOverview
-            :containers="containers"
-            :loading="loadingContainers"
-            :error="containerError"
-            :show-all-containers="showAllContainers"
-            @refresh="loadContainers"
-            @clear-error="containerError = null"
-            @create-proxy-for-container="openCreateProxyForContainer"
-            @toggle-display="toggleContainerDisplay"
-          />
+        <v-col cols="12" md="6">
+          <v-card>
+            <v-card-title class="d-flex align-center">
+              Certificates expiring soon
+              <v-spacer />
+              <v-btn variant="text" size="small" to="/certificates">All certificates</v-btn>
+            </v-card-title>
+            <v-card-text>
+              <v-list v-if="expiringCertificates.length" density="compact">
+                <v-list-item v-for="cert in expiringCertificates" :key="cert.id">
+                  <v-list-item-title>{{ cert.domain }}</v-list-item-title>
+                  <v-list-item-subtitle>{{ expiryText(cert.expires_at) }}</v-list-item-subtitle>
+                </v-list-item>
+              </v-list>
+              <div v-else class="text-body-2">No certificates expire in the next 30 days.</div>
+            </v-card-text>
+          </v-card>
         </v-col>
       </v-row>
     </v-container>
-
-    <!-- Create Proxy Dialog -->
-    <ProxyFormDialog
-      v-model:show="createProxyDialog"
-      :initial-data="containerFormData"
-      @save="handleCreateProxy"
-      @cancel="closeCreateProxyDialog"
-    />
-
   </AppLayout>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import ContainerOverview from '../components/container/ContainerOverview.vue';
 import AppLayout from '../components/layout/AppLayout.vue';
-import ProxyFormDialog from '../components/proxy/ProxyFormDialog.vue';
-import ProxyOverview from '../components/proxy/ProxyOverview.vue';
 import QuickStatCard from '../components/ui/QuickStatCard.vue';
 import { apiService } from '../services/api';
-import type { Container, Proxy, ProxyCreateRequest, ProxyUpdateRequest } from '../types/api';
-import { containerTargetUrl } from '../utils/proxy';
+import type { Certificate, Proxy } from '../types/api';
+import { getDaysUntilExpiry, isExpiringSoon } from '../utils/certificate';
+import { publicProxyUrl } from '../utils/proxy';
 
 const proxies = ref<Proxy[]>([]);
-const containers = ref<Container[]>([]);
+const certificates = ref<Certificate[]>([]);
 const loading = ref(true);
-const loadingContainers = ref(false);
 const error = ref<string | null>(null);
-const containerError = ref<string | null>(null);
-const showAllContainers = ref(false);
 
-// Dialog state
-const createProxyDialog = ref(false);
-const creatingProxy = ref(false);
-const containerFormData = ref<Partial<ProxyCreateRequest> | undefined>(undefined);
+const downProxies = computed(() => proxies.value.filter(proxy => proxy.status === 'error'));
 
-// Nginx reload state
-
-// Computed properties
-const sslCount = computed(
-  () => proxies.value.filter(p => p.ssl_enabled).length
+const expiringCertificates = computed(() =>
+  certificates.value
+    .filter(cert => isExpiringSoon(cert.expires_at))
+    .sort((a, b) => getDaysUntilExpiry(a.expires_at) - getDaysUntilExpiry(b.expires_at))
 );
 
+const siteUrl = (proxy: Proxy) => publicProxyUrl(proxy);
 
+const expiryText = (expiresAt: string) => {
+  const days = getDaysUntilExpiry(expiresAt);
+  if (days <= 0) return 'Expired';
+  if (days === 1) return 'Expires tomorrow';
+  return `Expires in ${days} days`;
+};
 
-const loadProxies = async () => {
+const refreshProxyStatus = async () => {
+  try {
+    const response = await apiService.checkProxies();
+    const byId = new Map((response.data || []).map(item => [item.id, item.status]));
+    proxies.value.forEach(proxy => {
+      const status = byId.get(proxy.id);
+      if (status) proxy.status = status;
+    });
+  } catch {
+    // Keep the stored status when the probe cannot run.
+  }
+};
+
+const load = async () => {
   try {
     loading.value = true;
     error.value = null;
-    const response = await apiService.getProxies();
-    proxies.value = response.data || [];
+    const [proxyResponse, certificateResponse] = await Promise.all([
+      apiService.getProxies(),
+      apiService.getCertificates(),
+    ]);
+    proxies.value = proxyResponse.data || [];
+    certificates.value = certificateResponse.data || [];
+    loading.value = false;
+    await refreshProxyStatus();
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load proxies';
-    proxies.value = []; // Ensure proxies is always an array
-  } finally {
+    error.value = err instanceof Error ? err.message : 'Failed to load dashboard';
+    proxies.value = [];
+    certificates.value = [];
     loading.value = false;
   }
 };
 
-const loadContainers = async () => {
-  try {
-    loadingContainers.value = true;
-    containerError.value = null;
-    const response = await apiService.getContainers();
-    containers.value = response.containers || [];
-  } catch (err) {
-    containerError.value =
-      err instanceof Error ? err.message : 'Failed to load containers';
-    containers.value = [];
-  } finally {
-    loadingContainers.value = false;
-  }
-};
-
-
-const openBlankCreate = () => {
-  containerFormData.value = undefined;
-  createProxyDialog.value = true;
-};
-
-
-
-const closeCreateProxyDialog = () => {
-  createProxyDialog.value = false;
-  containerFormData.value = undefined;
-  error.value = null;
-};
-
-const openCreateProxyForContainer = (container: Container) => {
-  // Pre-fill the form with container information
-  containerFormData.value = {
-    name: `${container.name || 'container'}-proxy`,
-    domain: `${container.name || 'container'}.example.com`,
-    target_url: containerTargetUrl(container, proxies.value),
-    ssl_enabled: false,
-  };
-  createProxyDialog.value = true;
-};
-
-const handleCreateProxy = async (data: ProxyCreateRequest | ProxyUpdateRequest, _isEdit: boolean) => {
-  try {
-    creatingProxy.value = true;
-    error.value = null;
-
-    const response = await apiService.createProxy(data as ProxyCreateRequest);
-
-    // Add the new proxy to the list
-    if (response.data) {
-      proxies.value.unshift(response.data);
-    }
-
-    // Close dialog and reset form
-    closeCreateProxyDialog();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to create proxy';
-  } finally {
-    creatingProxy.value = false;
-  }
-};
-
-const toggleContainerDisplay = () => {
-  showAllContainers.value = !showAllContainers.value;
-};
-
-
-onMounted(async () => {
-  // Load all data when component mounts
-  await Promise.all([loadProxies(), loadContainers()]);
-});
+onMounted(load);
 </script>
-
-<style>
-/* Vuetify handles most styling, but we can add custom styles here if needed */
-</style>

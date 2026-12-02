@@ -78,6 +78,7 @@
                     @edit="editProxy"
                     @delete="deleteProxy"
                     @regenerate="regenerateConfig"
+                    @set-status="setProxyStatus"
                   />
                 </div>
 
@@ -262,7 +263,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StatsCards from '../components/ui/StatsCards.vue';
 import { apiService } from '../services/api';
-import { containerTargetUrl } from '../utils/proxy';
+import { containerDomain, containerTargetUrl } from '../utils/proxy';
 import type {
   Certificate,
   Container,
@@ -402,12 +403,39 @@ const loadProxies = async () => {
 
     // Load certificate information for SSL-enabled proxies
     await loadCertificateInfo();
+    void refreshProxyStatus();
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Failed to load proxies';
     proxies.value = [];
     filteredProxies.value = [];
   } finally {
     loading.value = false;
+  }
+};
+
+const refreshProxyStatus = async () => {
+  try {
+    const response = await apiService.checkProxies();
+    const byId = new Map((response.data || []).map(item => [item.id, item.status]));
+    proxies.value.forEach(proxy => {
+      const status = byId.get(proxy.id);
+      if (status) proxy.status = status;
+    });
+  } catch {
+    // Keep the stored status when the probe cannot run.
+  }
+};
+
+const setProxyStatus = async (proxy: Proxy, status: 'active' | 'inactive') => {
+  try {
+    error.value = null;
+    await apiService.updateProxy(proxy.id, { status });
+    proxy.status = status;
+    if (status === 'active') {
+      await refreshProxyStatus();
+    }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Failed to update proxy status';
   }
 };
 
@@ -643,7 +671,7 @@ const createProxyFromContainer = (container: Container) => {
   // Pre-fill the form with container information
   containerFormData.value = {
     name: `${container.name || 'container'}-proxy`,
-    domain: `${container.name || 'container'}.example.com`,
+    domain: containerDomain(container, proxies.value),
     target_url: getContainerTargetUrl(container),
     ssl_enabled: false,
   };

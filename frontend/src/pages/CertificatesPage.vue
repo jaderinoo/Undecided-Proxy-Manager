@@ -267,6 +267,18 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <ConfirmationDialog
+      v-model:show="showRenewAllDialog"
+      title="Renew certificates"
+      :message="renewAllMessage"
+      icon="mdi-refresh"
+      icon-color="primary"
+      confirm-text="Renew"
+      confirm-color="primary"
+      :loading="isRenewingAll"
+      @confirm="confirmRenewAll"
+    />
   </AppLayout>
 </template>
 
@@ -277,6 +289,7 @@ import AppLayout from '../components/layout/AppLayout.vue';
 import ErrorAlert from '../components/ui/ErrorAlert.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
 import LoadingSpinner from '../components/ui/LoadingSpinner.vue';
+import ConfirmationDialog from '../components/ui/ConfirmationDialog.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StatsCards from '../components/ui/StatsCards.vue';
 import apiService from '../services/api';
@@ -291,6 +304,7 @@ const certificates = ref<Certificate[]>([]);
 const filteredCertificates = ref<Certificate[]>([]);
 const isLoading = ref(false);
 const isRenewingAll = ref(false);
+const showRenewAllDialog = ref(false);
 const error = ref<string | null>(null);
 const showCreateDialog = ref(false);
 const isCreating = ref(false);
@@ -609,17 +623,18 @@ const handleCertificateRenewed = (certificate: Certificate) => {
   }
 };
 
-const renewAllCertificates = async () => {
-  if (isRenewingAll.value || renewableCertificates.value.length === 0) return;
-
+const renewAllMessage = computed(() => {
   const count = renewableCertificates.value.length;
-  if (
-    !confirm(
-      `Renew ${count} Let's Encrypt certificate${count === 1 ? '' : 's'} expiring within 30 days?`
-    )
-  ) {
-    return;
-  }
+  return `Renew ${count} Let's Encrypt certificate${count === 1 ? '' : 's'} expiring within 30 days?`;
+});
+
+const renewAllCertificates = () => {
+  if (isRenewingAll.value || renewableCertificates.value.length === 0) return;
+  showRenewAllDialog.value = true;
+};
+
+const confirmRenewAll = async () => {
+  if (isRenewingAll.value || renewableCertificates.value.length === 0) return;
 
   try {
     isRenewingAll.value = true;
@@ -643,6 +658,7 @@ const renewAllCertificates = async () => {
       err instanceof Error ? err.message : 'Failed to renew certificates';
   } finally {
     isRenewingAll.value = false;
+    showRenewAllDialog.value = false;
   }
 };
 

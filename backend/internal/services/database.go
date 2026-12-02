@@ -66,6 +66,7 @@ func (d *DatabaseService) initTables() error {
 		rate_limit_enabled BOOLEAN DEFAULT TRUE,
 		rate_limit_rps INTEGER DEFAULT 15,
 		max_upload_mb INTEGER DEFAULT 25,
+		allowed_ip_ranges TEXT DEFAULT '',
 		status TEXT DEFAULT 'active',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -101,6 +102,16 @@ func (d *DatabaseService) initTables() error {
 	if _, err := d.db.Exec(alterTableQuery7); err != nil {
 		// Ignore error if column already exists
 		fmt.Printf("Note: max_upload_mb column may already exist: %v\n", err)
+	}
+
+	// Migration: persist per-proxy IP allow lists. A successful ALTER means the
+	// column is new, so copy ranges already stored on the matching DNS record.
+	// Later startups leave the proxy field alone, including an intentional clear.
+	alterTableQuery8 := `ALTER TABLE proxies ADD COLUMN allowed_ip_ranges TEXT DEFAULT '';`
+	if _, err := d.db.Exec(alterTableQuery8); err != nil {
+		fmt.Printf("Note: allowed_ip_ranges column may already exist: %v\n", err)
+	} else if err := backfillProxyAllowedRanges(d.db); err != nil {
+		fmt.Printf("Note: could not copy DNS IP ranges onto proxies: %v\n", err)
 	}
 
 	// Create users table
@@ -237,10 +248,39 @@ func (d *DatabaseService) initTables() error {
 	return nil
 }
 
+// backfillProxyAllowedRanges copies DNS allow lists onto proxies that do not
+// have one yet. Host plus config domain must match the proxy domain.
+func backfillProxyAllowedRanges(db *sql.DB) error {
+	_, err := db.Exec(`
+		UPDATE proxies
+		SET allowed_ip_ranges = (
+			SELECT dr.allowed_ip_ranges
+			FROM dns_records dr
+			JOIN dns_configs dc ON dr.config_id = dc.id
+			WHERE dr.host || '.' || dc.domain = proxies.domain
+			  AND dr.is_active = 1
+			  AND dr.allowed_ip_ranges IS NOT NULL
+			  AND TRIM(dr.allowed_ip_ranges) != ''
+			ORDER BY dr.created_at DESC
+			LIMIT 1
+		)
+		WHERE (allowed_ip_ranges IS NULL OR TRIM(allowed_ip_ranges) = '')
+		  AND EXISTS (
+			SELECT 1
+			FROM dns_records dr
+			JOIN dns_configs dc ON dr.config_id = dc.id
+			WHERE dr.host || '.' || dc.domain = proxies.domain
+			  AND dr.is_active = 1
+			  AND dr.allowed_ip_ranges IS NOT NULL
+			  AND TRIM(dr.allowed_ip_ranges) != ''
+		  )`)
+	return err
+}
+
 // Proxy methods
 func (d *DatabaseService) GetProxies() ([]models.Proxy, error) {
 	query := `
-		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status, created_at, updated_at
+		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, allowed_ip_ranges, status, created_at, updated_at
 		FROM proxies
 		ORDER BY created_at DESC`
 
@@ -264,6 +304,7 @@ func (d *DatabaseService) GetProxies() ([]models.Proxy, error) {
 			&proxy.RateLimitEnabled,
 			&proxy.RateLimitRPS,
 			&proxy.MaxUploadMB,
+			&proxy.AllowedIPRanges,
 			&proxy.Status,
 			&proxy.CreatedAt,
 			&proxy.UpdatedAt,
@@ -279,7 +320,7 @@ func (d *DatabaseService) GetProxies() ([]models.Proxy, error) {
 
 func (d *DatabaseService) GetProxy(id int) (*models.Proxy, error) {
 	query := `
-		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status, created_at, updated_at
+		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, allowed_ip_ranges, status, created_at, updated_at
 		FROM proxies
 		WHERE id = ?`
 
@@ -295,6 +336,7 @@ func (d *DatabaseService) GetProxy(id int) (*models.Proxy, error) {
 		&proxy.RateLimitEnabled,
 		&proxy.RateLimitRPS,
 		&proxy.MaxUploadMB,
+		&proxy.AllowedIPRanges,
 		&proxy.Status,
 		&proxy.CreatedAt,
 		&proxy.UpdatedAt,
@@ -312,10 +354,10 @@ func (d *DatabaseService) GetProxy(id int) (*models.Proxy, error) {
 
 func (d *DatabaseService) CreateProxy(proxy *models.Proxy) error {
 	query := `
-		INSERT INTO proxies (name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		INSERT INTO proxies (name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, allowed_ip_ranges, status)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.MaxUploadMB, proxy.Status)
+	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.MaxUploadMB, proxy.AllowedIPRanges, proxy.Status)
 	if err != nil {
 		return fmt.Errorf("failed to insert proxy: %w", err)
 	}
@@ -335,10 +377,10 @@ func (d *DatabaseService) CreateProxy(proxy *models.Proxy) error {
 func (d *DatabaseService) UpdateProxy(proxy *models.Proxy) error {
 	query := `
 		UPDATE proxies
-		SET name = ?, domain = ?, target_url = ?, ssl_enabled = ?, ws_enabled = ?, ssl_path = ?, rate_limit_enabled = ?, rate_limit_rps = ?, max_upload_mb = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+		SET name = ?, domain = ?, target_url = ?, ssl_enabled = ?, ws_enabled = ?, ssl_path = ?, rate_limit_enabled = ?, rate_limit_rps = ?, max_upload_mb = ?, allowed_ip_ranges = ?, status = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ?`
 
-	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.MaxUploadMB, proxy.Status, proxy.ID)
+	result, err := d.db.Exec(query, proxy.Name, proxy.Domain, proxy.TargetURL, proxy.SSLEnabled, proxy.WSEnabled, proxy.SSLPath, proxy.RateLimitEnabled, proxy.RateLimitRPS, proxy.MaxUploadMB, proxy.AllowedIPRanges, proxy.Status, proxy.ID)
 	if err != nil {
 		return fmt.Errorf("failed to update proxy: %w", err)
 	}
@@ -353,6 +395,19 @@ func (d *DatabaseService) UpdateProxy(proxy *models.Proxy) error {
 	}
 
 	proxy.UpdatedAt = time.Now()
+	return nil
+}
+
+// UpdateProxyStatus records a reachability result. Inactive proxies are left
+// alone so a health check cannot turn a disabled site back on.
+func (d *DatabaseService) UpdateProxyStatus(id int, status string) error {
+	_, err := d.db.Exec(
+		`UPDATE proxies SET status = ? WHERE id = ? AND status != 'inactive'`,
+		status, id,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update proxy status: %w", err)
+	}
 	return nil
 }
 
@@ -971,7 +1026,7 @@ func (d *DatabaseService) GetCertificateByDomain(domain string) (*models.Certifi
 
 func (d *DatabaseService) GetProxiesByDomain(domain string) ([]models.Proxy, error) {
 	query := `
-		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, status, created_at, updated_at
+		SELECT id, name, domain, target_url, ssl_enabled, ws_enabled, ssl_path, rate_limit_enabled, rate_limit_rps, max_upload_mb, allowed_ip_ranges, status, created_at, updated_at
 		FROM proxies
 		WHERE domain = ? OR domain LIKE ?`
 
@@ -995,6 +1050,7 @@ func (d *DatabaseService) GetProxiesByDomain(domain string) ([]models.Proxy, err
 			&proxy.RateLimitEnabled,
 			&proxy.RateLimitRPS,
 			&proxy.MaxUploadMB,
+			&proxy.AllowedIPRanges,
 			&proxy.Status,
 			&proxy.CreatedAt,
 			&proxy.UpdatedAt,

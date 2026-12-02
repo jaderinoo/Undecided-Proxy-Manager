@@ -320,6 +320,59 @@ func TestRemoveProxyConfig_NoErrorWhenFilesMissing(t *testing.T) {
 	}
 }
 
+func TestGenerateProxyConfig_DisabledReturns503(t *testing.T) {
+	svc := newTestNginxService(t)
+
+	proxy := &models.Proxy{
+		ID:        8,
+		Domain:    "paused.example.com",
+		TargetURL: "http://backend:8080",
+		WSEnabled: true,
+		Status:    "inactive",
+	}
+	if err := svc.GenerateProxyConfig(proxy); err != nil {
+		t.Fatalf("GenerateProxyConfig returned error: %v", err)
+	}
+
+	content, err := os.ReadFile(filepath.Join(svc.SitesEnabledPath, "proxy-8.conf"))
+	if err != nil {
+		t.Fatalf("expected config file: %v", err)
+	}
+	text := string(content)
+	if !strings.Contains(text, `return 503 "This site is disabled.\n";`) {
+		t.Errorf("expected disabled site to return 503, got:\n%s", text)
+	}
+	if strings.Contains(text, "proxy_pass") {
+		t.Errorf("disabled site should not proxy, got:\n%s", text)
+	}
+}
+
+func TestGenerateProxyConfig_ProxyIPRangesOverride(t *testing.T) {
+	svc := newTestNginxService(t)
+
+	proxy := &models.Proxy{
+		ID:              9,
+		Domain:          "private.example.com",
+		TargetURL:       "http://backend:8080",
+		AllowedIPRanges: "10.1.2.0/24, 10.9.9.9",
+	}
+	if err := svc.GenerateProxyConfig(proxy); err != nil {
+		t.Fatalf("GenerateProxyConfig returned error: %v", err)
+	}
+
+	content, err := os.ReadFile(filepath.Join(svc.SitesEnabledPath, "proxy-9.conf"))
+	if err != nil {
+		t.Fatalf("expected config file: %v", err)
+	}
+	text := string(content)
+	if !strings.Contains(text, "allow 10.1.2.0/24;") || !strings.Contains(text, "allow 10.9.9.9/32;") {
+		t.Errorf("expected proxy allow list, got:\n%s", text)
+	}
+	if !strings.Contains(text, "deny all;") {
+		t.Errorf("expected deny all after the allow list, got:\n%s", text)
+	}
+}
+
 func TestSanitizeAllowedRanges(t *testing.T) {
 	got := sanitizeAllowedRanges([]string{" 10.0.0.5 ", "192.168.1.0/24", "", "not-an-ip"})
 	want := []string{"10.0.0.5/32", "192.168.1.0/24"}

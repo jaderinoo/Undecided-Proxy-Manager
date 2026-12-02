@@ -16,6 +16,7 @@ export interface Proxy {
   rate_limit_enabled: boolean;
   rate_limit_rps: number;
   max_upload_mb: number;
+  allowed_ip_ranges?: string;
   status: 'active' | 'inactive' | 'error';
   created_at: string;
   updated_at: string;
@@ -33,6 +34,12 @@ export interface ProxyCreateRequest {
   rate_limit_enabled?: boolean;
   rate_limit_rps?: number;
   max_upload_mb?: number;
+  allowed_ip_ranges?: string;
+}
+
+export interface ProxyErrorLine {
+  time: string;
+  message: string;
 }
 
 export interface ProxyUpdateRequest {
@@ -45,6 +52,8 @@ export interface ProxyUpdateRequest {
   rate_limit_enabled?: boolean;
   rate_limit_rps?: number;
   max_upload_mb?: number;
+  allowed_ip_ranges?: string;
+  status?: 'active' | 'inactive';
 }
 
 export interface ProxyResponse {

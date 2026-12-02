@@ -23,20 +23,22 @@ type Proxy struct {
 	RateLimitEnabled bool      `json:"rate_limit_enabled" db:"rate_limit_enabled"`
 	RateLimitRPS     int       `json:"rate_limit_rps" db:"rate_limit_rps"`
 	MaxUploadMB      int       `json:"max_upload_mb" db:"max_upload_mb"`
+	AllowedIPRanges  string    `json:"allowed_ip_ranges,omitempty" db:"allowed_ip_ranges"`
 	Status           string    `json:"status" db:"status"` // active, inactive, error
 	CreatedAt        time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at" db:"updated_at"`
 }
 
 type ProxyCreateRequest struct {
-	Name             string `json:"name" binding:"required"`
-	Domain           string `json:"domain" binding:"required"`
-	TargetURL        string `json:"target_url" binding:"required"`
-	SSLEnabled       bool   `json:"ssl_enabled"`
-	WSEnabled        *bool  `json:"ws_enabled,omitempty"`
-	RateLimitEnabled *bool  `json:"rate_limit_enabled,omitempty"`
-	RateLimitRPS     *int   `json:"rate_limit_rps,omitempty"`
-	MaxUploadMB      *int   `json:"max_upload_mb,omitempty"`
+	Name             string  `json:"name" binding:"required"`
+	Domain           string  `json:"domain" binding:"required"`
+	TargetURL        string  `json:"target_url" binding:"required"`
+	SSLEnabled       bool    `json:"ssl_enabled"`
+	WSEnabled        *bool   `json:"ws_enabled,omitempty"`
+	RateLimitEnabled *bool   `json:"rate_limit_enabled,omitempty"`
+	RateLimitRPS     *int    `json:"rate_limit_rps,omitempty"`
+	MaxUploadMB      *int    `json:"max_upload_mb,omitempty"`
+	AllowedIPRanges  *string `json:"allowed_ip_ranges,omitempty"`
 }
 
 type ProxyUpdateRequest struct {
@@ -48,6 +50,8 @@ type ProxyUpdateRequest struct {
 	RateLimitEnabled *bool   `json:"rate_limit_enabled,omitempty"`
 	RateLimitRPS     *int    `json:"rate_limit_rps,omitempty"`
 	MaxUploadMB      *int    `json:"max_upload_mb,omitempty"`
+	AllowedIPRanges  *string `json:"allowed_ip_ranges,omitempty"`
+	Status           *string `json:"status,omitempty"`
 }
 
 type Certificate struct {

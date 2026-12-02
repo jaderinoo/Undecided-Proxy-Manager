@@ -50,27 +50,29 @@ func (n *NginxService) GenerateProxyConfig(proxy *models.Proxy) error {
 		return fmt.Errorf("failed to parse template: %w", err)
 	}
 
-	// Get allowed IP ranges and backend configuration from DNS record
+	// Proxy allow lists override the DNS record. An empty proxy field keeps
+	// the DNS ranges so existing sites stay restricted.
 	var allowedRanges []string
 	var includeBackend bool
 	var backendURL string
+	if ranges, err := models.ParseAllowedIPRanges(proxy.AllowedIPRanges); err != nil {
+		fmt.Printf("Ignoring invalid proxy IP ranges for %s: %v\n", proxy.Domain, err)
+	} else if len(ranges) > 0 {
+		allowedRanges = ranges
+	}
 	if n.DatabaseService != nil {
 		dnsRecord, err := n.DatabaseService.GetDNSRecordByDomain(proxy.Domain)
 		if err != nil {
 			return fmt.Errorf("failed to get DNS record for domain %s: %w", proxy.Domain, err)
 		}
 		if dnsRecord != nil {
-			// Parse comma-separated IP ranges
-			if dnsRecord.AllowedIPRanges != "" {
-				ranges := strings.Split(dnsRecord.AllowedIPRanges, ",")
-				for _, r := range ranges {
-					r = strings.TrimSpace(r)
-					if r != "" {
-						allowedRanges = append(allowedRanges, r)
-					}
+			if len(allowedRanges) == 0 {
+				if ranges, err := models.ParseAllowedIPRanges(dnsRecord.AllowedIPRanges); err != nil {
+					fmt.Printf("Ignoring invalid DNS IP ranges for %s: %v\n", proxy.Domain, err)
+				} else {
+					allowedRanges = ranges
 				}
 			}
-			// Get backend configuration
 			includeBackend = dnsRecord.IncludeBackend
 			backendURL = dnsRecord.BackendURL
 		}
@@ -156,6 +158,7 @@ func (n *NginxService) GenerateProxyConfig(proxy *models.Proxy) error {
 		RateLimitRPS     int
 		RateLimitBurst   int
 		ClientMaxBodyMB  int
+		Disabled         bool
 	}{
 		Domain:           proxy.Domain,
 		TargetURL:        proxy.TargetURL,
@@ -172,6 +175,7 @@ func (n *NginxService) GenerateProxyConfig(proxy *models.Proxy) error {
 		RateLimitRPS:     proxy.RateLimitRPS,
 		RateLimitBurst:   proxy.RateLimitRPS * 2,
 		ClientMaxBodyMB:  clientMaxBodyMB(proxy.MaxUploadMB),
+		Disabled:         proxy.Status == "inactive",
 	}
 
 	// Generate config content

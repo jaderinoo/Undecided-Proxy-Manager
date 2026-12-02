@@ -36,6 +36,41 @@ export function backendHostFromProxies(proxies: Pick<Proxy, 'target_url'>[]): st
   return '127.0.0.1';
 }
 
+// Most common parent domain among existing proxies, such as example.com
+// from app.example.com. Used so a new site is not stuck on a placeholder.
+export function parentDomainFromProxies(proxies: Pick<Proxy, 'domain'>[]): string {
+  const counts = new Map<string, number>();
+  for (const proxy of proxies) {
+    const labels = proxy.domain.split('.').filter(Boolean);
+    if (labels.length < 2) continue;
+    const parent = labels.slice(-2).join('.');
+    counts.set(parent, (counts.get(parent) ?? 0) + 1);
+  }
+
+  let best = '';
+  let bestCount = 0;
+  for (const [parent, count] of counts) {
+    if (count > bestCount) {
+      best = parent;
+      bestCount = count;
+    }
+  }
+  return best || 'example.com';
+}
+
+export function containerDomain(
+  container: { name?: string },
+  proxies: Pick<Proxy, 'domain'>[] = []
+): string {
+  const slug = (container.name || 'container')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .replace(/-\d+$/, '') || 'container';
+  return `${slug}.${parentDomainFromProxies(proxies)}`;
+}
+
 export function containerTargetUrl(
   container: Container,
   proxies: Pick<Proxy, 'target_url'>[] = []

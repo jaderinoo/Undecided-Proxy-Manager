@@ -141,6 +141,20 @@
             </v-col>
 
             <v-col cols="12">
+              <v-textarea
+                v-model="form.allowed_ip_ranges"
+                label="Allowed IP ranges"
+                variant="outlined"
+                density="compact"
+                rows="2"
+                auto-grow
+                hint="Comma-separated IPs or CIDRs. Leave empty to keep the DNS record's allow list."
+                persistent-hint
+                :rules="[validateAllowedRanges]"
+              />
+            </v-col>
+
+            <v-col cols="12">
               <v-text-field
                 v-model.number="form.max_upload_mb"
                 label="Max upload size (MB)"
@@ -211,6 +225,7 @@ const form = ref<ProxyCreateRequest & { id?: number }>({
   rate_limit_enabled: true,
   rate_limit_rps: 15,
   max_upload_mb: 25,
+  allowed_ip_ranges: '',
 });
 
 // Check if a certificate exists for the current domain
@@ -252,6 +267,7 @@ watch(() => props.editingProxy, (newValue) => {
       rate_limit_enabled: newValue.rate_limit_enabled ?? true,
       rate_limit_rps: newValue.rate_limit_rps || 15,
       max_upload_mb: newValue.max_upload_mb ?? 25,
+      allowed_ip_ranges: newValue.allowed_ip_ranges || '',
     };
   }
 });
@@ -273,6 +289,7 @@ const populateFormFromInitialData = () => {
       rate_limit_enabled: props.initialData.rate_limit_enabled ?? true,
       rate_limit_rps: props.initialData.rate_limit_rps || 15,
       max_upload_mb: props.initialData.max_upload_mb ?? 25,
+      allowed_ip_ranges: props.initialData.allowed_ip_ranges || '',
     };
   }
 };
@@ -287,9 +304,19 @@ const resetForm = () => {
     rate_limit_enabled: true,
     rate_limit_rps: 15,
     max_upload_mb: 25,
+    allowed_ip_ranges: '',
   };
   formValid.value = false;
   formRef.value?.reset();
+};
+
+const validateAllowedRanges = (value: string) => {
+  if (!value || !value.trim()) return true;
+  const octet = '(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)';
+  const ip = `${octet}\\.${octet}\\.${octet}\\.${octet}`;
+  const pattern = new RegExp(`^${ip}(?:\\/(?:3[0-2]|[12]?\\d))?$`);
+  const parts = value.split(/[,\n]/).map(part => part.trim()).filter(Boolean);
+  return parts.every(part => pattern.test(part)) || 'Use IP addresses or CIDRs, separated by commas';
 };
 
 const cancel = () => {

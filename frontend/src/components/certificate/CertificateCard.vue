@@ -39,6 +39,11 @@
             @click="viewProxies"
           />
           <v-list-item
+            prepend-icon="mdi-file-document-outline"
+            :title="showPaths ? 'Hide paths' : 'Show paths'"
+            @click="showPaths = !showPaths"
+          />
+          <v-list-item
             prepend-icon="mdi-delete"
             title="Delete"
             base-color="error"
@@ -52,28 +57,29 @@
     <v-card-text class="py-2">
       <v-row>
         <v-col cols="12" md="6">
-          <div class="text-caption text-grey-darken-2 mb-1">
-            Certificate Path
-          </div>
-          <div class="text-body-2 text-grey-darken-3 mb-1 font-mono">
-            {{ certificate.cert_path }}
-          </div>
-
-          <div class="text-caption text-grey-darken-2 mb-1">Key Path</div>
-          <div class="text-body-2 text-grey-darken-3 mb-1 font-mono">
-            {{ certificate.key_path }}
+          <div class="text-caption text-grey-darken-2 mb-1">Expires</div>
+          <div class="text-body-2 text-grey-darken-3 mb-1">
+            {{ formatDate(certificate.expires_at) }}
           </div>
         </v-col>
 
         <v-col cols="12" md="6">
-          <div class="text-caption text-grey-darken-2 mb-1">Expires At</div>
-          <div class="text-body-2 text-grey-darken-3 mb-1">
-            {{ formatDate(certificate.expires_at) }}
-          </div>
-
           <div class="text-caption text-grey-darken-2 mb-1">Created</div>
           <div class="text-body-2 text-grey-darken-3 mb-1">
             {{ formatDate(certificate.created_at) }}
+          </div>
+        </v-col>
+      </v-row>
+
+      <v-row v-if="showPaths">
+        <v-col cols="12">
+          <div class="text-caption text-grey-darken-2 mb-1">Certificate path</div>
+          <div class="text-body-2 text-grey-darken-3 mb-1 font-mono">
+            {{ certificate.cert_path }}
+          </div>
+          <div class="text-caption text-grey-darken-2 mb-1">Key path</div>
+          <div class="text-body-2 text-grey-darken-3 mb-1 font-mono">
+            {{ certificate.key_path }}
           </div>
         </v-col>
       </v-row>
@@ -112,6 +118,18 @@
             </v-list>
       </div>
     </v-card-text>
+
+    <ConfirmationDialog
+      v-model:show="showDeleteDialog"
+      title="Delete certificate"
+      :message="`Delete the certificate for ${certificate.domain}?`"
+      icon="mdi-delete-alert"
+      icon-color="error"
+      confirm-text="Delete"
+      confirm-color="error"
+      :loading="isDeleting"
+      @confirm="confirmDelete"
+    />
   </v-card>
 </template>
 
@@ -120,6 +138,7 @@ import { ref } from 'vue';
 import apiService from '../../services/api';
 import type { Certificate, Proxy } from '../../types/api';
 import { getDaysUntilExpiry } from '../../utils/certificate';
+import ConfirmationDialog from '../ui/ConfirmationDialog.vue';
 
 interface Props {
   certificate: Certificate;
@@ -133,6 +152,8 @@ const emit = defineEmits<{
 }>();
 
 const showProxies = ref(false);
+const showPaths = ref(false);
+const showDeleteDialog = ref(false);
 const proxies = ref<Proxy[]>([]);
 const isRenewing = ref(false);
 const isDeleting = ref(false);
@@ -168,16 +189,13 @@ const renewCertificate = async () => {
   }
 };
 
-const deleteCertificate = async () => {
+const deleteCertificate = () => {
   if (isDeleting.value) return;
+  showDeleteDialog.value = true;
+};
 
-  if (
-    !confirm(
-      `Are you sure you want to delete the certificate for ${props.certificate.domain}?`
-    )
-  ) {
-    return;
-  }
+const confirmDelete = async () => {
+  if (isDeleting.value) return;
 
   isDeleting.value = true;
   try {
@@ -187,6 +205,7 @@ const deleteCertificate = async () => {
     console.error('Failed to delete certificate:', error);
   } finally {
     isDeleting.value = false;
+    showDeleteDialog.value = false;
   }
 };
 
